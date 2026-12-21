@@ -842,6 +842,62 @@ fn cli_runs_and_converts_lua_inside_rs_file() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn rust_stdlib_functions_in_luars_compile_and_run() {
+    let dir = temp_dir("rust-stdlib");
+    let script_path = dir.join("stdlib.luars");
+    let target_file = dir.join("uji.txt").display().to_string().replace('\\', "/");
+    let src = format!(
+        r#"
+local path = "{target_file}"
+fs.write(path, "halo rust")
+assert(fs.exists(path))
+assert(fs.is_file(path))
+assert(fs.read(path) == "halo rust")
+fs.append(path, "!")
+assert(fs.read(path) == "halo rust!")
+fs.remove(path)
+assert(not fs.exists(path))
+
+local os_name = env.os()
+local arch_name = env.arch()
+local cwd = env.cwd()
+assert(not os_name.is_empty())
+assert(not arch_name.is_empty())
+assert(not cwd.is_empty())
+
+local cpus = thread.cpus()
+assert(cpus >= 1)
+thread.sleep(1)
+
+local t1 = time.now_ms()
+assert(t1 > 0)
+
+local pid = proc.pid()
+assert(pid > 0)
+
+local n: i64 = 123
+assert(mem.size_of(n) == 8)
+
+eprint("stderr ok")
+print("STDLIB_OK")
+"#
+    );
+    fs::write(&script_path, &src).unwrap();
+
+    let out = Command::new(bin())
+        .args(["run", script_path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "STDLIB_OK");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[allow(dead_code)]
 fn _paths_exist(paths: &[&Path]) {
     let _ = paths;

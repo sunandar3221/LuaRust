@@ -933,6 +933,19 @@ impl Codegen {
                 let a = self.lower_tokens(args[0]);
                 Some(format!("panic!(\"{{}}\", {})", a))
             }
+            "dbg" if args.len() == 1 => {
+                let a = self.lower_tokens(args[0]);
+                Some(format!("dbg!({})", a))
+            }
+            "eprint" => {
+                if args.is_empty() {
+                    Some("eprintln!()".to_string())
+                } else {
+                    let fmt_str = vec!["{}"; args.len()].join("\\t");
+                    let lowered: Vec<String> = args.iter().map(|a| self.lower_tokens(a)).collect();
+                    Some(format!("eprintln!(\"{}\", {})", fmt_str, lowered.join(", ")))
+                }
+            }
             _ => None,
         }
     }
@@ -1023,6 +1036,164 @@ impl Codegen {
             ("string", "reverse") if args.len() == 1 => {
                 let a = self.lower_tokens(args[0]);
                 Some(format!("({}).chars().rev().collect::<String>()", a))
+            }
+            // Rust filesystem stdlib: fs.*
+            ("fs", "read") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_read(&{})", a))
+            }
+            ("fs", "write") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::fs_write(&{}, &{})", a, b))
+            }
+            ("fs", "append") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::fs_append(&{}, &{})", a, b))
+            }
+            ("fs", "exists") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_exists(&{})", a))
+            }
+            ("fs", "is_file") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_is_file(&{})", a))
+            }
+            ("fs", "is_dir") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_is_dir(&{})", a))
+            }
+            ("fs", "mkdir") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_mkdir(&{})", a))
+            }
+            ("fs", "remove") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_remove(&{})", a))
+            }
+            ("fs", "copy") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::fs_copy(&{}, &{})", a, b))
+            }
+            ("fs", "list") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::fs_list(&{})", a))
+            }
+            // Rust concurrency: thread.*
+            ("thread", "sleep") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::thread_sleep(({}) as u64)", a))
+            }
+            ("thread", "cpus") if args.is_empty() => {
+                self.uses_lua_rt = true;
+                Some("__lua::thread_cpus()".to_string())
+            }
+            ("thread", "spawn") if args.len() == 1 => {
+                let a = self.lower_tokens(args[0]);
+                Some(format!("std::thread::spawn({})", a))
+            }
+            // Rust environment: env.*
+            ("env", "get") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::env_get(&{})", a))
+            }
+            ("env", "get_or") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::env_get_or(&{}, &{})", a, b))
+            }
+            ("env", "set") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::env_set(&{}, &{})", a, b))
+            }
+            ("env", "args") if args.is_empty() => {
+                self.uses_lua_rt = true;
+                Some("__lua::env_args()".to_string())
+            }
+            ("env", "cwd") if args.is_empty() => {
+                self.uses_lua_rt = true;
+                Some("__lua::env_cwd()".to_string())
+            }
+            ("env", "os") if args.is_empty() => Some("std::env::consts::OS".to_string()),
+            ("env", "arch") if args.is_empty() => Some("std::env::consts::ARCH".to_string()),
+            // Rust high-res time: time.*
+            ("time", "now_ms") if args.is_empty() => {
+                self.uses_lua_rt = true;
+                Some("__lua::time_now_ms()".to_string())
+            }
+            ("time", "now_secs") if args.is_empty() => {
+                self.uses_lua_rt = true;
+                Some("__lua::os_time()".to_string())
+            }
+            ("time", "instant") if args.is_empty() => Some("std::time::Instant::now()".to_string()),
+            ("time", "sleep") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::thread_sleep(({}) as u64)", a))
+            }
+            // Rust process: proc.*
+            ("proc", "run") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::proc_run(&{})", a))
+            }
+            ("proc", "status") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::proc_status(&{})", a))
+            }
+            ("proc", "pid") if args.is_empty() => Some("(std::process::id() as i64)".to_string()),
+            ("proc", "exit") if args.len() == 1 => {
+                let a = self.lower_tokens(args[0]);
+                Some(format!("std::process::exit(({}) as i32)", a))
+            }
+            // Rust networking: net.*
+            ("net", "tcp_connect") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::net_tcp_connect(&{})", a))
+            }
+            ("net", "tcp_listen") if args.len() == 1 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                Some(format!("__lua::net_tcp_listen(&{})", a))
+            }
+            ("net", "http_get") if args.len() == 2 => {
+                self.uses_lua_rt = true;
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("__lua::net_http_get(&{}, &{})", a, b))
+            }
+            // Rust memory helpers: mem.*
+            ("mem", "size_of") if args.len() == 1 => {
+                let a = self.lower_tokens(args[0]);
+                Some(format!("(std::mem::size_of_val(&{}) as i64)", a))
+            }
+            ("mem", "swap") if args.len() == 2 => {
+                let a = self.lower_tokens(args[0]);
+                let b = self.lower_tokens(args[1]);
+                Some(format!("std::mem::swap(&mut {}, &mut {})", a, b))
+            }
+            ("mem", "drop") if args.len() == 1 => {
+                let a = self.lower_tokens(args[0]);
+                Some(format!("std::mem::drop({})", a))
             }
             _ => None,
         }
@@ -1334,6 +1505,159 @@ mod __lua {
         }
         let span = (max as i128 - min as i128 + 1) as u64;
         min + (next_u64() % span) as i64
+    }
+
+    pub fn fs_read<P: AsRef<str>>(path: &P) -> String {
+        std::fs::read_to_string(path.as_ref()).unwrap_or_default()
+    }
+
+    pub fn fs_write<P: AsRef<str>, C: fmt::Display>(path: &P, content: &C) {
+        let _ = std::fs::write(path.as_ref(), content.to_string());
+    }
+
+    pub fn fs_append<P: AsRef<str>, C: fmt::Display>(path: &P, content: &C) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path.as_ref())
+        {
+            let _ = write!(f, "{}", content);
+        }
+    }
+
+    pub fn fs_exists<P: AsRef<str>>(path: &P) -> bool {
+        std::path::Path::new(path.as_ref()).exists()
+    }
+
+    pub fn fs_is_file<P: AsRef<str>>(path: &P) -> bool {
+        std::path::Path::new(path.as_ref()).is_file()
+    }
+
+    pub fn fs_is_dir<P: AsRef<str>>(path: &P) -> bool {
+        std::path::Path::new(path.as_ref()).is_dir()
+    }
+
+    pub fn fs_mkdir<P: AsRef<str>>(path: &P) {
+        let _ = std::fs::create_dir_all(path.as_ref());
+    }
+
+    pub fn fs_remove<P: AsRef<str>>(path: &P) {
+        let p = std::path::Path::new(path.as_ref());
+        if p.is_dir() {
+            let _ = std::fs::remove_dir_all(p);
+        } else {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    pub fn fs_copy<A: AsRef<str>, B: AsRef<str>>(src: &A, dst: &B) {
+        let _ = std::fs::copy(src.as_ref(), dst.as_ref());
+    }
+
+    pub fn fs_list<P: AsRef<str>>(dir: &P) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(dir.as_ref()) {
+            for entry in rd.flatten() {
+                out.push(entry.file_name().to_string_lossy().to_string());
+            }
+        }
+        out
+    }
+
+    pub fn thread_sleep(ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+
+    pub fn thread_cpus() -> i64 {
+        std::thread::available_parallelism()
+            .map(|n| n.get() as i64)
+            .unwrap_or(1)
+    }
+
+    pub fn env_get<K: AsRef<str>>(key: &K) -> Option<String> {
+        std::env::var(key.as_ref()).ok()
+    }
+
+    pub fn env_get_or<K: AsRef<str>, D: fmt::Display>(key: &K, default: &D) -> String {
+        std::env::var(key.as_ref()).unwrap_or_else(|_| default.to_string())
+    }
+
+    pub fn env_set<K: AsRef<str>, V: fmt::Display>(key: &K, val: &V) {
+        std::env::set_var(key.as_ref(), val.to_string());
+    }
+
+    pub fn env_args() -> Vec<String> {
+        std::env::args().collect()
+    }
+
+    pub fn env_cwd() -> String {
+        std::env::current_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+    }
+
+    pub fn time_now_ms() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0)
+    }
+
+    pub fn proc_run<C: AsRef<str>>(cmd: &C) -> String {
+        let output = if cfg!(windows) {
+            std::process::Command::new("cmd")
+                .args(["/C", cmd.as_ref()])
+                .output()
+        } else {
+            std::process::Command::new("sh")
+                .args(["-c", cmd.as_ref()])
+                .output()
+        };
+        output
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default()
+    }
+
+    pub fn proc_status<C: AsRef<str>>(cmd: &C) -> i32 {
+        let status = if cfg!(windows) {
+            std::process::Command::new("cmd")
+                .args(["/C", cmd.as_ref()])
+                .status()
+        } else {
+            std::process::Command::new("sh")
+                .args(["-c", cmd.as_ref()])
+                .status()
+        };
+        status.ok().and_then(|s| s.code()).unwrap_or(-1)
+    }
+
+    pub fn net_tcp_connect<A: AsRef<str>>(addr: &A) -> std::net::TcpStream {
+        std::net::TcpStream::connect(addr.as_ref()).expect("net.tcp_connect gagal")
+    }
+
+    pub fn net_tcp_listen<A: AsRef<str>>(addr: &A) -> std::net::TcpListener {
+        std::net::TcpListener::bind(addr.as_ref()).expect("net.tcp_listen gagal")
+    }
+
+    pub fn net_http_get<H: AsRef<str>, P: AsRef<str>>(host: &H, path: &P) -> String {
+        use std::io::Read;
+        let addr = if host.as_ref().contains(':') {
+            host.as_ref().to_string()
+        } else {
+            format!("{}:80", host.as_ref())
+        };
+        let Ok(mut stream) = std::net::TcpStream::connect(&addr) else {
+            return String::new();
+        };
+        let req = format!(
+            "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            path.as_ref(),
+            host.as_ref()
+        );
+        let _ = stream.write_all(req.as_bytes());
+        let mut resp = String::new();
+        let _ = stream.read_to_string(&mut resp);
+        resp
     }
 }
 "#;

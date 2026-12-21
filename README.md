@@ -132,6 +132,21 @@ function main()
 end
 ```
 
+## Fungsi Bawaan Khusus LuaRust (Fitur Rust)
+
+Selain fungsi ala Lua (`print`, `tostring`, `tonumber`, `io.*`, `os.time`, `math.*`, `string.*`), `.luars` menyediakan fungsi bawaan berbasis Rust `std` yang tidak ada di Lua murni:
+
+| Namespace | Fungsi |
+|---|---|
+| `fs.*` | `fs.read(path)`, `fs.write(path, isi)`, `fs.append(path, isi)`, `fs.exists(path)`, `fs.is_file(path)`, `fs.is_dir(path)`, `fs.mkdir(path)`, `fs.remove(path)`, `fs.copy(src, dst)`, `fs.list(dir)` |
+| `thread.*` | `thread.sleep(ms)`, `thread.cpus()`, `thread.spawn(fn)` |
+| `env.*` | `env.get(key)`, `env.get_or(key, def)`, `env.set(key, val)`, `env.args()`, `env.cwd()`, `env.os()`, `env.arch()` |
+| `time.*` | `time.now_ms()`, `time.now_secs()`, `time.instant()`, `time.sleep(ms)` |
+| `proc.*` | `proc.run(cmd)`, `proc.status(cmd)`, `proc.pid()`, `proc.exit(code)` |
+| `net.*` | `net.tcp_connect(addr)`, `net.tcp_listen(addr)`, `net.http_get(host, path)` |
+| `mem.*` | `mem.size_of(val)`, `mem.swap(a, b)`, `mem.drop(val)` |
+| Global | `dbg(val)`, `eprint(...)`, `assert(cond, [msg])`, `error(msg)` |
+
 ## Contoh
 
 `examples/hello.luars`:
