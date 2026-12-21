@@ -1,0 +1,6 @@
+-- Program pertama: halo dari LuaRust
+function main()
+    local nama = "LuaRust"
+    local angka: i64 = 40 + 2
+    println!("Halo, {}! {} + 2 = {}", nama, angka - 2, 2)
+end

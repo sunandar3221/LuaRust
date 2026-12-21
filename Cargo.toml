@@ -1,0 +1,19 @@
+[package]
+name = "luarust"
+version = "0.1.0"
+edition = "2021"
+description = "Rust dengan sintaks ala Lua: konversi dua arah .luars <-> .rs dengan validasi sintaks"
+license = "MIT"
+
+[[bin]]
+name = "luarust"
+path = "src/main.rs"
+
+[lib]
+name = "luarust"
+path = "src/lib.rs"
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+syn = { version = "2", features = ["full", "extra-traits", "printing", "parsing"] }
