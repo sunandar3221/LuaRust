@@ -1300,12 +1300,13 @@ impl Parser {
     ) -> Result<Vec<Token>> {
         let mut out: Vec<Token> = Vec::new();
         let mut stack: Vec<(String, Token)> = Vec::new();
+        let mut fn_depth = 0usize;
         loop {
             let tok = self.raw().clone();
             match tok.kind {
                 TokenKind::Eof => break,
                 TokenKind::Newline => {
-                    if stack.is_empty() {
+                    if stack.is_empty() && fn_depth == 0 {
                         if mode == ScanMode::Line {
                             break;
                         }
@@ -1314,10 +1315,13 @@ impl Parser {
                         }
                     }
                     self.pos += 1;
+                    if fn_depth > 0 {
+                        out.push(tok);
+                    }
                     continue;
                 }
                 TokenKind::Comment => {
-                    if stack.is_empty() && mode == ScanMode::Line {
+                    if stack.is_empty() && fn_depth == 0 && mode == ScanMode::Line {
                         break;
                     }
                     self.pos += 1;
@@ -1326,7 +1330,7 @@ impl Parser {
                 _ => {}
             }
 
-            if stack.is_empty() {
+            if stack.is_empty() && fn_depth == 0 {
                 if tok.kind == TokenKind::Punct
                     && (tok.text == ";" || stop_puncts.iter().any(|s| *s == tok.text))
                 {
@@ -1334,6 +1338,20 @@ impl Parser {
                 }
                 if tok.kind == TokenKind::Ident && stop_words.iter().any(|s| *s == tok.text) {
                     break;
+                }
+            }
+
+            // Track anonymous Lua `function(...) ... end` inside expressions so inner
+            // keywords and `end` stay part of the expression.
+            if mode == ScanMode::Expr && tok.kind == TokenKind::Ident {
+                if tok.text == "function" {
+                    fn_depth += 1;
+                } else if fn_depth > 0 {
+                    match tok.text.as_str() {
+                        "if" | "do" | "while" | "for" | "loop" => fn_depth += 1,
+                        "end" => fn_depth -= 1,
+                        _ => {}
+                    }
                 }
             }
 

@@ -8,6 +8,13 @@ validasi sintaks di setiap arah.
   Rust, lalu divalidasi sintaks (`syn::parse_file`) serta tipe & borrow
   (`rustc --edition=2021 --emit=metadata`). Gunakan `--syntax-only` untuk
   validasi sintaks saja.
+  - **Mode Statis (Rust)**: untuk file bertipe Rust (`struct`, `enum`, `fn`
+    bertipe, `match`, makro, dll.) — menghasilkan kode Rust idiomatis tanpa
+    overhead.
+  - **Mode Dinamis (Lua murni)**: otomatis aktif untuk skrip Lua dinamis
+    (tabel `{...}`, fungsi tanpa tipe, `pairs`/`ipairs`, `table.*`, `string.*`,
+    `pcall`, `type`, anonymous `function`, method `obj:m()`, string `'...'`) —
+    menghasilkan `.rs` standalone tanpa dependency crate eksternal.
 - `.rs` → `.luars`: source Rust diparse dengan `syn`, diterjemahkan ke sintaks
   ala Lua dengan komentar biasa dan doc comment dipertahankan, lalu divalidasi
   balik dengan memparse `.luars` dan menurunkan kembali ke Rust.

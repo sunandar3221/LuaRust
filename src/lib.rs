@@ -7,6 +7,7 @@ pub mod codegen;
 pub mod error;
 pub mod fmt;
 pub mod lexer;
+pub mod lua_codegen;
 pub mod parser;
 pub mod rs_to_luars;
 
@@ -21,18 +22,46 @@ pub fn parse_luars(source: &str) -> Result<ast::Program> {
 }
 
 /// Generate Rust source from LuaRust source with syntax, type, and borrow checking via `rustc`.
+/// Pure Lua scripts (tables, untyped functions, pairs/ipairs, etc.) automatically use the
+/// standalone dynamic Lua->Rust transpiler (`lua_codegen`).
 pub fn luars_to_rust(source: &str) -> Result<String> {
     let program = parse_luars(source)?;
+    if lua_codegen::needs_dynamic_lua(&program) {
+        let rust = lua_codegen::generate(&program);
+        let file = validate_rust_syntax(&rust, "Rust hasil terjemahan")?;
+        validate_rust_semantics(&rust, &file, "Rust hasil terjemahan", false)?;
+        return Ok(rust);
+    }
     let rust = codegen::generate(&program);
-    let file = validate_rust_syntax(&rust, "Rust hasil terjemahan")?;
-    validate_rust_semantics(&rust, &file, "Rust hasil terjemahan", false)?;
-    Ok(rust)
+    match validate_rust_syntax(&rust, "Rust hasil terjemahan").and_then(|file| {
+        validate_rust_semantics(&rust, &file, "Rust hasil terjemahan", false)?;
+        Ok(rust.clone())
+    }) {
+        Ok(ok) => Ok(ok),
+        Err(static_err) => {
+            if lua_codegen::can_fallback_dynamic(&program) {
+                let dyn_rust = lua_codegen::generate(&program);
+                if let Ok(file) = validate_rust_syntax(&dyn_rust, "Rust hasil terjemahan") {
+                    if validate_rust_semantics(&dyn_rust, &file, "Rust hasil terjemahan", false)
+                        .is_ok()
+                    {
+                        return Ok(dyn_rust);
+                    }
+                }
+            }
+            Err(static_err)
+        }
+    }
 }
 
 /// Generate Rust source from LuaRust source checking syntax only (`syn`).
 pub fn luars_to_rust_syntax_only(source: &str) -> Result<String> {
     let program = parse_luars(source)?;
-    let rust = codegen::generate(&program);
+    let rust = if lua_codegen::needs_dynamic_lua(&program) {
+        lua_codegen::generate(&program)
+    } else {
+        codegen::generate(&program)
+    };
     validate_rust_syntax(&rust, "Rust hasil terjemahan")?;
     Ok(rust)
 }

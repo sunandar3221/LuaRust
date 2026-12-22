@@ -234,6 +234,15 @@ impl Lexer {
                 if self.char_literal_ahead() {
                     self.lex_char_literal(0, start, line, col)?;
                     tokens.push(self.make_token(TokenKind::Char, start, line, col));
+                } else if self.single_quoted_lua_string_ahead(tokens.last()) {
+                    let s = self.lex_single_quoted_string(line, col)?;
+                    tokens.push(Token {
+                        kind: TokenKind::Str,
+                        text: s,
+                        line,
+                        col,
+                        len: (self.col.saturating_sub(col)).max(1),
+                    });
                 } else {
                     self.lex_lifetime(start, line, col)?;
                     tokens.push(self.make_token(TokenKind::Lifetime, start, line, col));
@@ -533,6 +542,80 @@ impl Lexer {
                 }
                 Some(_) => {
                     self.bump();
+                }
+            }
+        }
+    }
+
+    fn single_quoted_lua_string_ahead(&self, prev: Option<&Token>) -> bool {
+        // Never treat Rust lifetimes like `&'a str` or `<'a, 'b>` as Lua strings.
+        if let Some(p) = prev {
+            if p.is_punct("&") || p.is_punct("<") {
+                return false;
+            }
+        }
+        // Empty single-quoted string '' is definitely Lua.
+        if self.peek(1) == Some('\'') {
+            return true;
+        }
+        let mut i = 1usize;
+        while let Some(ch) = self.peek(i) {
+            if ch == '\n' || ch == '\r' {
+                return false;
+            }
+            if ch == '\\' {
+                i += 2;
+                continue;
+            }
+            if ch == '\'' {
+                // Closing quote immediately followed by an ident char means lifetime pair, not string.
+                return !self.peek(i + 1).is_some_and(is_ident_start);
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn lex_single_quoted_string(&mut self, line: usize, col: usize) -> Result<String> {
+        self.bump(); // opening '
+        let mut out = String::with_capacity(16);
+        out.push('"');
+        loop {
+            match self.peek(0) {
+                None | Some('\n') | Some('\r') => {
+                    return Err(LuaRustError::at("string tidak ditutup", line, col, 1));
+                }
+                Some('\\') => {
+                    self.bump();
+                    match self.peek(0) {
+                        Some('\'') => {
+                            self.bump();
+                            out.push('\'');
+                        }
+                        Some('"') => {
+                            self.bump();
+                            out.push_str("\\\"");
+                        }
+                        Some(esc) => {
+                            self.bump();
+                            out.push('\\');
+                            out.push(esc);
+                        }
+                        None => return Err(LuaRustError::at("string tidak ditutup", line, col, 1)),
+                    }
+                }
+                Some('"') => {
+                    self.bump();
+                    out.push_str("\\\"");
+                }
+                Some('\'') => {
+                    self.bump();
+                    out.push('"');
+                    return Ok(out);
+                }
+                Some(ch) => {
+                    self.bump();
+                    out.push(ch);
                 }
             }
         }

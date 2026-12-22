@@ -898,6 +898,88 @@ print("STDLIB_OK")
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn dynamic_lua_tables_functions_and_stdlib_compile_and_run() {
+    let dir = temp_dir("dynamic-lua");
+    let script_path = dir.join("dynamic.lua");
+    let src = r#"
+function faktorial(n)
+    if n <= 1 then
+        return 1
+    end
+    return n * faktorial(n - 1)
+end
+
+assert(faktorial(5) == 120)
+
+local nums = { 30, 10, 20 }
+table.insert(nums, 40)
+assert(#nums == 4)
+local last = table.remove(nums)
+assert(last == 40)
+table.sort(nums, function(a, b) return a > b end)
+assert(table.concat(nums, ",") == "30,20,10")
+
+local sum = 0
+for i, v in ipairs(nums) do
+    sum = sum + v
+end
+assert(sum == 60)
+
+local obj = { nama = 'Budi', skor = 90 }
+obj["baru"] = 5
+assert(obj.nama == "Budi")
+assert(obj.baru == 5)
+
+local keys = 0
+for k, v in pairs(obj) do
+    keys = keys + 1
+end
+assert(keys == 3)
+
+local s = string.format('halo %s #%d', 'dunia', 7)
+assert(s == "halo dunia #7")
+assert(string.sub('abcdef', 2, 4) == "bcd")
+assert(string.find('halo dunia', 'dunia') == 6)
+assert(string.gsub('a-b-c', '-', '_') == "a_b_c")
+
+local def = nil or 'default'
+assert(def == "default")
+assert(type(def) == "string")
+assert(type(nums) == "table")
+
+local ok = pcall(function() error("boom") end)
+assert(ok == false)
+
+local v = 10
+v = "sekarang string"
+assert(type(v) == "string")
+
+function obj:sapa(who)
+    return self.nama .. ' -> ' .. who
+end
+assert(obj:sapa('Rust') == "Budi -> Rust")
+
+print("DYNAMIC_LUA_OK")
+"#;
+    fs::write(&script_path, src).unwrap();
+
+    let rust = luars_to_rust(src).unwrap();
+    assert!(rust.contains("enum LuaVal"), "{rust}");
+
+    let out = Command::new(bin())
+        .args(["run", script_path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "DYNAMIC_LUA_OK");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[allow(dead_code)]
 fn _paths_exist(paths: &[&Path]) {
     let _ = paths;
